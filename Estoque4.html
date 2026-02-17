@@ -1,0 +1,179 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Garra 🐻 - Controle de Estoque</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.4/html5-qrcode.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 15px; background: #f5f5f5; color: #333; }
+    h1 { text-align: center; color: #1a5f7a; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    .section { background: white; padding: 20px; margin: 15px 0; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    input, select, button { padding: 10px; margin: 6px 4px; border-radius: 5px; border: 1px solid #ccc; font-size: 16px; }
+    button { background: #1a5f7a; color: white; border: none; cursor: pointer; }
+    button:hover { background: #13485c; }
+    .danger { background: #c0392b; }
+    .danger:hover { background: #a93226; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+    th { background: #1a5f7a; color: white; }
+    tr:nth-child(even) { background: #f9f9f9; }
+    #search { width: 100%; box-sizing: border-box; }
+    .qty { font-weight: bold; min-width: 80px; text-align: center; }
+    .low { color: #c0392b; font-weight: bold; background: #ffebee; }
+    .input-ajuste { width: 80px; }
+    #scanner-container { min-height: 300px; border: 2px dashed #1a5f7a; margin: 10px 0; text-align: center; padding: 10px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Garra 🐻 - Estoque de Óleos & Lubrificantes</h1>
+
+  <!-- Scanner de Código -->
+  <div class="section">
+    <h2>Scanner de Código (Câmera ou Foto)</h2>
+    <p>Toque em "Iniciar Scanner" para usar a câmera. Escaneie o código de barras da embalagem para preencher automaticamente.</p>
+    <button onclick="iniciarScanner()">Iniciar Scanner Live</button>
+    <button onclick="pararScanner()">Parar Scanner</button>
+    <div id="scanner-container"></div>
+    <input type="file" id="scanFromFile" accept="image/*" onchange="scanFromImage(event)" />
+    <label for="scanFromFile">Ou selecione foto da galeria</label>
+    <p>Código detectado: <strong id="scannedCode">---</strong></p>
+  </div>
+
+  <!-- Busca -->
+  <div class="section">
+    <input type="text" id="search" placeholder="Buscar por código, nome, categoria ou unidade..." oninput="filtrarTabela()">
+  </div>
+
+  <!-- Adicionar novo produto -->
+  <div class="section">
+    <h2>Adicionar Novo Produto</h2>
+    <input type="text" id="codigo" placeholder="Código (ex: MNZ-5W30-1L)" />
+    <input type="text" id="nome" placeholder="Nome/Descrição (ex: Menzoil 5W30 SN)" />
+    <input type="text" id="categoria" placeholder="Categoria (ex: 5W30, Transmissão)" />
+    <select id="unidade">
+      <option value="L">Litros (L)</option>
+      <option value="galão">Galão</option>
+      <option value="caixa">Caixa</option>
+      <option value="unidade">Unidade</option>
+      <option value="ml">Mililitros (ml)</option>
+      <option value="kg">Kg</option>
+    </select>
+    <input type="number" id="quantidade" placeholder="Quantidade inicial" min="0" value="0" />
+    <button onclick="adicionarProduto()">Adicionar</button>
+  </div>
+
+  <!-- ... (o resto da seção de backup, tabela e movimentação continua igual da v2) ... -->
+
+  <!-- Mantenha as outras seções: Backup & Import, Tabela, Movimentação Rápida -->
+  <!-- Copie aqui o código das funções exportarCSV, importarCSV, etc., da versão anterior -->
+
+</div>
+
+<script>
+  // ... (mantenha todo o código JavaScript anterior: estoque, salvarEstoque, renderizarTabela, adicionarProduto, ajustar, etc.) ...
+
+  // Atualizações no renderizarTabela para mostrar unidade
+  function renderizarTabela(filtro = '') {
+    const tbody = document.getElementById('corpoTabela');
+    tbody.innerHTML = '';
+    const termo = filtro.toLowerCase();
+
+    estoque
+      .filter(item => 
+        item.codigo.toLowerCase().includes(termo) || 
+        item.nome.toLowerCase().includes(termo) ||
+        (item.categoria || '').toLowerCase().includes(termo) ||
+        (item.unidade || '').toLowerCase().includes(termo)
+      )
+      .forEach(item => {
+        const tr = document.createElement('tr');
+        const qtdClass = item.quantidade <= LIMITE_BAIXO ? 'low' : '';
+        
+        tr.innerHTML = `
+          <td>${item.codigo}</td>
+          <td>${item.nome}</td>
+          <td>${item.categoria || '-'}</td>
+          <td>${item.unidade || 'L'}</td>
+          <td class="qty \( {qtdClass}"> \){item.quantidade}</td>
+          <td>
+            <!-- ... botões de +1, -1, ajuste manual, excluir ... -->
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+  }
+
+  // Atualizar adicionarProduto para incluir unidade
+  function adicionarProduto() {
+    // ... campos anteriores ...
+    const unidade = document.getElementById('unidade').value;
+
+    // ... validações ...
+    estoque.push({ codigo, nome, categoria, unidade, quantidade: qtd });
+    salvarEstoque();
+    // Limpar campos (inclua document.getElementById('unidade').value = 'L';)
+  }
+
+  // Scanner com html5-qrcode
+  let html5QrCode = null;
+
+  function iniciarScanner() {
+    if (html5QrCode) return;
+    html5QrCode = new Html5Qrcode("scanner-container");
+    const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+
+    html5QrCode.start(
+      { facingMode: "environment" }, // câmera traseira
+      config,
+      (decodedText) => {
+        document.getElementById('scannedCode').innerText = decodedText;
+        document.getElementById('codigo').value = decodedText; // preenche no form
+        alert('Código capturado: ' + decodedText);
+        // pararScanner(); // opcional: para após 1 scan
+      },
+      (error) => { /* ignore */ }
+    ).catch(err => alert('Erro ao iniciar câmera: ' + err));
+  }
+
+  function pararScanner() {
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => {
+        html5QrCode = null;
+        document.getElementById('scanner-container').innerHTML = '';
+      });
+    }
+  }
+
+  function scanFromImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.src = e.target.result;
+      img.onload = () => {
+        Html5Qrcode.getSupportedFormats().then(() => {
+          Html5Qrcode.scanFile(file, true)
+            .then(decoded => {
+              document.getElementById('scannedCode').innerText = decoded;
+              document.getElementById('codigo').value = decoded;
+              alert('Código da foto: ' + decoded);
+            })
+            .catch(err => alert('Não detectou código na foto: ' + err));
+        });
+      };
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Inicializa (mantenha renderizarTabela())
+  renderizarTabela();
+</script>
+
+</body>
+</html>
